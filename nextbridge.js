@@ -14,6 +14,20 @@
 var nextbridge_current_attachment_id = null;
 var nextbridge_current_attachment_mime = null;
 
+// Files handed over by Nextcloud Files ("E-mail file" / "E-mail link"): go straight to a new
+// message instead of building the mail view first (the init handler below is the fallback)
+(function() {
+    try {
+        var search = window.location.search;
+        var mainView = !/[?&]_action=/.test(search) && (search === '' || /[?&]_task=mail(&|$)/.test(search));
+        if (mainView && nextbridge_nextcloud_window() === window && nextbridge_files_pending(false)) {
+            window.location.replace(window.location.pathname + '?_task=mail&_action=compose');
+        }
+    } catch (e) {
+        // Fall back to the init handler
+    }
+})();
+
 window.rcmail && rcmail.addEventListener('init', function () {
     // After the skin's own init handler, which may have switched dragging off
     setTimeout(nextbridge_restore_drag, 0);
@@ -54,6 +68,9 @@ window.rcmail && rcmail.addEventListener('init', function () {
     });
 
     if (rcmail.task == 'mail') {
+        // "E-mail file" / "E-mail link" chosen in Nextcloud Files (app nextbridge_files)
+        setTimeout(nextbridge_files_check, 0);
+
         if (rcmail.env.action == 'compose') {
             // Add "Attach from cloud" button
             var elem = $('#compose-attachments > div');
@@ -331,67 +348,72 @@ function nextbridge_selector_dialog() {
                 return;
             }
 
-            // Process each file
-            var processed = 0;
-            files.forEach(function(file, index) {
-                var fileId = id + '_' + index;
-
-                // Convert base64 to blob
+            // Upload each file to Roundcube
+            var uploads = files.map(function(file, index) {
                 var blob = nextbridge_get_bridge().base64ToBlob(file.content, file.mimeType);
                 var fileObj = new File([blob], file.name, { type: file.mimeType });
-
-                // Upload to Roundcube
-                var formData = new FormData();
-                formData.append('_attachments[]', fileObj);
-                formData.append('_id', rcmail.env.compose_id);
-                formData.append('_uploadid', fileId);
-                formData.append('_token', rcmail.env.request_token);
-
-                var uploadUrl = rcmail.env.comm_path
-                    + '&_action=upload'
-                    + '&_remote=1'
-                    + '&_from=compose'
-                    + '&_id=' + encodeURIComponent(rcmail.env.compose_id)
-                    + '&_uploadid=' + encodeURIComponent(fileId);
-
-                $.ajax({
-                    url: uploadUrl,
-                    type: 'POST',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-Roundcube-Request': rcmail.env.request_token
-                    },
-                    xhrFields: { withCredentials: true },
-                    success: function(response) {
-                        processed++;
-                        if (typeof response === 'string') {
-                            try { response = JSON.parse(response); } catch (e) {}
-                        }
-                        if (processed === files.length) {
-                            rcmail.remove_from_attachment_list(id);
-                        }
-                        if (response && response.exec) {
-                            var execCode = response.exec.replace(/this\./g, 'rcmail.');
-                            eval(execCode);
-                        }
-                    },
-                    error: function(xhr, status, error) {
-                        processed++;
-                        if (processed === files.length) {
-                            rcmail.remove_from_attachment_list(id);
-                        }
-                        rcmail.display_message(rcmail.gettext('nextbridge.uploadfailed').replace('$name', file.name), 'error');
-                    }
+                return nextbridge_upload_to_compose(fileObj, id + '_' + index).catch(function() {
+                    rcmail.display_message(rcmail.gettext('nextbridge.uploadfailed').replace('$name', file.name), 'error');
                 });
+            });
+            return Promise.all(uploads).then(function() {
+                rcmail.remove_from_attachment_list(id);
             });
         })
         .catch(function() {
             rcmail.remove_from_attachment_list(id);
             // Silent - user cancelled or timeout
         });
+}
+
+/**
+ * Upload a file as an attachment of the message being composed.
+ *
+ * @param {File} fileObj - The file
+ * @param {string} uploadId - ID of the upload (for Roundcube's attachment list)
+ * @returns {Promise<void>}
+ */
+function nextbridge_upload_to_compose(fileObj, uploadId) {
+    var formData = new FormData();
+    formData.append('_attachments[]', fileObj);
+    formData.append('_id', rcmail.env.compose_id);
+    formData.append('_uploadid', uploadId);
+    formData.append('_token', rcmail.env.request_token);
+
+    var uploadUrl = rcmail.env.comm_path
+        + '&_action=upload'
+        + '&_remote=1'
+        + '&_from=compose'
+        + '&_id=' + encodeURIComponent(rcmail.env.compose_id)
+        + '&_uploadid=' + encodeURIComponent(uploadId);
+
+    return new Promise(function(resolve, reject) {
+        $.ajax({
+            url: uploadUrl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-Roundcube-Request': rcmail.env.request_token
+            },
+            xhrFields: { withCredentials: true },
+            success: function(response) {
+                if (typeof response === 'string') {
+                    try { response = JSON.parse(response); } catch (e) {}
+                }
+                if (response && response.exec) {
+                    var execCode = response.exec.replace(/this\./g, 'rcmail.');
+                    eval(execCode);
+                }
+                resolve();
+            },
+            error: function(xhr) {
+                reject(new Error('HTTP ' + xhr.status));
+            }
+        });
+    });
 }
 
 /**
@@ -619,7 +641,7 @@ function nextbridge_insert_at_cursor(html) {
         tinyMCE.activeEditor.execCommand('mceInsertContent', false, html);
     } else {
         // Plain text mode - insert URL only (strip HTML)
-        var plainText = html.replace(/<[^>]*>/g, '');
+        var plainText = $('<div>').html(html.replace(/<br\s*\/?>/gi, '\n')).text();
         var textarea = $('#composebody');
         if (textarea.length) {
             var cursorPos = textarea[0].selectionStart;
@@ -899,6 +921,465 @@ function nextbridge_last_calendar(url) {
         return window.localStorage.getItem('nextbridge.lastCalendar');
     } catch (e) {
         return null;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// "E-mail file" and "E-mail link" from Nextcloud Files (Nextcloud app nextbridge_files)
+// ---------------------------------------------------------------------------
+
+/**
+ * Read the files handed over by Nextcloud Files.
+ *
+ * @param {boolean} take - Remove the request (it is being handled)
+ * @returns {Object|null} {kind: 'attach'|'link', items: [{name, path, source, mime, folder}]}, or null
+ */
+function nextbridge_files_pending(take) {
+    // Key under which Nextcloud Files hands the chosen files over (a literal: this also runs
+    // while the script is still loading)
+    var NEXTBRIDGE_PENDING_KEY = 'nextbridge.pending';
+    try {
+        var raw = window.localStorage.getItem(NEXTBRIDGE_PENDING_KEY);
+        if (!raw) {
+            return null;
+        }
+        var pending = JSON.parse(raw);
+        var age = pending ? Date.now() - pending.ts : -1;
+        var valid = pending && (pending.kind === 'attach' || pending.kind === 'link')
+            && $.isArray(pending.items) && pending.items.length > 0
+            && age >= -5000 && age < 120000;
+        if (take || !valid) {
+            window.localStorage.removeItem(NEXTBRIDGE_PENDING_KEY);
+        }
+        return valid ? pending : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * Handle files handed over by Nextcloud Files: the mail view opens a new message,
+ * the new message takes the files.
+ */
+function nextbridge_files_check() {
+    // Only in the Roundcube window that Nextcloud embeds (not in a preview frame)
+    if (nextbridge_nextcloud_window() !== window) {
+        return;
+    }
+
+    if (rcmail.env.action === 'compose') {
+        var pending = nextbridge_files_pending(true);
+        if (pending) {
+            nextbridge_files_compose(pending);
+        }
+    } else if (!rcmail.env.action || rcmail.env.action === 'index') {
+        if (nextbridge_files_pending(false)) {
+            rcmail.command('compose');
+        }
+    }
+}
+
+/**
+ * The WebDAV URL of a handed-over file, if it is one of the user's files on this server.
+ *
+ * @param {string} source - The file's URL
+ * @returns {URL|null}
+ */
+function nextbridge_files_url(source) {
+    try {
+        var url = new URL(source, window.location.href);
+        return url.origin === window.location.origin && url.pathname.indexOf('/remote.php/dav/files/') >= 0 ? url : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * Fill the new message with the handed-over files.
+ *
+ * @param {Object} pending - The request (nextbridge_files_pending)
+ */
+function nextbridge_files_compose(pending) {
+    var items = pending.items.filter(function(item) {
+        return item && typeof item.name === 'string' && typeof item.path === 'string'
+            && nextbridge_files_url(item.source) !== null;
+    });
+    if (pending.kind === 'attach') {
+        items = items.filter(function(item) {
+            return !item.folder;
+        });
+    }
+    if (!items.length) {
+        return;
+    }
+
+    var subject = $('#compose-subject');
+    if (subject.length && !subject.val()) {
+        subject.val(items.map(function(item) {
+            return item.name;
+        }).join(', ').substring(0, 200));
+    }
+
+    if (pending.kind === 'attach') {
+        nextbridge_files_attach(items);
+    } else {
+        nextbridge_files_links(items);
+    }
+}
+
+/**
+ * Download the files from Nextcloud and attach them.
+ *
+ * @param {Array} items - The files
+ */
+function nextbridge_files_attach(items) {
+    var id = 'nbfiles' + Date.now();
+    rcmail.add2attachment_list(id, {
+        name: '',
+        html: '<span>' + rcmail.get_label('nextbridge.attaching') + '</span>',
+        classname: 'uploading',
+        complete: false
+    });
+
+    var uploads = items.map(function(item, index) {
+        return nextbridge_dav('GET', nextbridge_files_url(item.source).href, {})
+            .then(function(response) {
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+                return response.blob();
+            })
+            .then(function(blob) {
+                var type = item.mime || blob.type || 'application/octet-stream';
+                return nextbridge_upload_to_compose(new File([blob], item.name, { type: type }), id + '_' + index);
+            })
+            .catch(function() {
+                rcmail.display_message(rcmail.gettext('nextbridge.uploadfailed').replace('$name', item.name), 'error');
+            });
+    });
+
+    Promise.all(uploads).then(function() {
+        rcmail.remove_from_attachment_list(id);
+    });
+}
+
+/**
+ * Create public share links for the files and insert them into the message.
+ *
+ * With the bridge app's share endpoints, the user first sets the link options (password,
+ * expiration date, label, note, hide download) in a dialog that follows the server's sharing
+ * policy; without them, plain links are created through Nextcloud's sharing API.
+ *
+ * @param {Array} items - The files and folders
+ */
+function nextbridge_files_links(items) {
+    var base = nextbridge_files_url(items[0].source).pathname.split('/remote.php/')[0];
+
+    nextbridge_dav('GET', base + '/index.php/apps/mail_roundcube_bridge/api/share-config', { 'Accept': 'application/json' })
+        .then(function(response) {
+            return response.ok ? response.json() : null;
+        })
+        .catch(function() {
+            return null;
+        })
+        .then(function(config) {
+            if (!config) {
+                nextbridge_files_create_links(items, null);
+                return;
+            }
+            if (!config.sharingEnabled || !config.publicLinksEnabled || config.sharingDisabled) {
+                rcmail.display_message(rcmail.gettext('nextbridge.sharedisabled'), 'error');
+                return;
+            }
+            nextbridge_share_options_dialog(items, config, function(options) {
+                nextbridge_files_create_links(items, options);
+            });
+        });
+}
+
+/**
+ * Create the links (with the options from the dialog, or plain ones) and insert them.
+ *
+ * @param {Array} items - The files and folders
+ * @param {Object|null} options - Link options, or null for plain links
+ */
+function nextbridge_files_create_links(items, options) {
+    var lock = rcmail.set_busy(true, 'loading');
+
+    Promise.all(items.map(function(item) {
+        return options ? nextbridge_files_share_with_options(item, options) : nextbridge_files_share(item);
+    }))
+        .then(function(shares) {
+            rcmail.set_busy(false, null, lock);
+            var html = items.map(function(item, index) {
+                var share = shares[index];
+                var safeUrl = nextbridge_escape_html(share.url);
+                var line = nextbridge_escape_html(item.name) + ': <a href="' + safeUrl + '">' + safeUrl + '</a>';
+                if (share.expireDate) {
+                    var parts = share.expireDate.split('-');
+                    var date = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+                    line += ' (' + nextbridge_escape_html(rcmail.gettext('nextbridge.sharevaliduntil')
+                        .replace('$date', isNaN(date) ? share.expireDate : date.toLocaleDateString())) + ')';
+                }
+                return line;
+            }).join('<br>') + '<br>';
+            nextbridge_when_editor_ready(function() {
+                nextbridge_insert_at_cursor(html);
+                rcmail.display_message(rcmail.gettext('nextbridge.linkinserted'), 'confirmation');
+            });
+        })
+        .catch(function(error) {
+            rcmail.set_busy(false, null, lock);
+            var errorMessage = error && error.message ? error.message : String(error);
+            rcmail.display_message(rcmail.gettext('nextbridge.sharelinkerror').replace('$error', errorMessage), 'error');
+        });
+}
+
+/**
+ * Create a public share link with options through the bridge app (the same endpoint
+ * its own share dialog uses).
+ *
+ * @param {Object} item - The file or folder
+ * @param {Object} options - {password, expireDate, label, note, hideDownload}
+ * @returns {Promise<Object>} {url, expireDate, ...}
+ */
+function nextbridge_files_share_with_options(item, options) {
+    var base = nextbridge_files_url(item.source).pathname.split('/remote.php/')[0];
+    var body = { path: item.path };
+    ['password', 'expireDate', 'label', 'note'].forEach(function(key) {
+        if (options[key]) {
+            body[key] = options[key];
+        }
+    });
+    if (options.hideDownload) {
+        body.hideDownload = true;
+    }
+
+    return nextbridge_dav('POST', base + '/index.php/apps/mail_roundcube_bridge/api/share', {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+    }, JSON.stringify(body))
+        .then(function(response) {
+            return response.json()
+                .catch(function() {
+                    return null;
+                })
+                .then(function(json) {
+                    if (!response.ok || !json || !json.url) {
+                        throw new Error(json && json.error ? json.error : 'HTTP ' + response.status);
+                    }
+                    return json;
+                });
+        });
+}
+
+/**
+ * Create a plain public share link (Nextcloud's sharing API; its policies, such as a
+ * default expiry date, apply).
+ *
+ * @param {Object} item - The file or folder
+ * @returns {Promise<Object>} {url, expireDate}
+ */
+function nextbridge_files_share(item) {
+    var base = nextbridge_files_url(item.source).pathname.split('/remote.php/')[0];
+    var body = 'path=' + encodeURIComponent(item.path) + '&shareType=3';
+
+    return nextbridge_dav('POST', base + '/ocs/v2.php/apps/files_sharing/api/v1/shares?format=json', {
+        'OCS-APIRequest': 'true',
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded'
+    }, body)
+        .then(function(response) {
+            return response.json()
+                .catch(function() {
+                    return null;
+                })
+                .then(function(json) {
+                    var data = json && json.ocs ? json.ocs.data : null;
+                    if (!response.ok || !data || !data.url) {
+                        var meta = json && json.ocs ? json.ocs.meta : null;
+                        throw new Error(meta && meta.message ? meta.message : 'HTTP ' + response.status);
+                    }
+                    return { url: data.url, expireDate: data.expiration ? String(data.expiration).substring(0, 10) : '' };
+                });
+        });
+}
+
+/**
+ * A random share password (as the bridge app's share dialog makes them).
+ *
+ * @returns {string}
+ */
+function nextbridge_share_password() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%&*';
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function(b) {
+        return chars[b % chars.length];
+    }).join('');
+}
+
+/**
+ * Format a date as YYYY-MM-DD (local time).
+ *
+ * @param {Date} date - The date
+ * @returns {string}
+ */
+function nextbridge_ymd(date) {
+    var pad = function(n) {
+        return (n < 10 ? '0' : '') + n;
+    };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+/**
+ * Dialog with the share link options, following the server's sharing policy
+ * (enforced password or expiration date, default expiration).
+ *
+ * @param {Array} items - The files and folders
+ * @param {Object} config - The bridge app's share configuration
+ * @param {Function} onSubmit - Called with {password, expireDate, label, note, hideDownload}
+ */
+function nextbridge_share_options_dialog(items, config, onSubmit) {
+    var gettext = function(name) {
+        return rcmail.gettext('nextbridge.' + name);
+    };
+    var passwordCfg = config.password || {};
+    var expiryCfg = config.expireDate || {};
+    var passwordOn = !!(passwordCfg.enforced || passwordCfg.enabledByDefault);
+    var expiryOn = !!(expiryCfg.enforced || expiryCfg.enabled);
+
+    var tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    var defaultExpiry = new Date();
+    defaultExpiry.setDate(defaultExpiry.getDate() + (expiryCfg.days || 7));
+    var minDate = nextbridge_ymd(tomorrow);
+    var maxDate = expiryCfg.enforced ? nextbridge_ymd(defaultExpiry) : '';
+
+    var dialog = $('<div class="nextbridge-share-options">');
+    $('<p class="nextbridge-share-files">').text(items.length === 1 ? items[0].name
+        : gettext('sharefiles').replace('$n', items.length)).appendTo(dialog);
+
+    var row = function(cls) {
+        return $('<div class="nextbridge-share-row">').addClass(cls || '').appendTo(dialog);
+    };
+    var toggle = function(parent, text, checked, disabled) {
+        var label = $('<label class="nextbridge-share-toggle">').appendTo(parent);
+        var box = $('<input type="checkbox">').prop('checked', checked).prop('disabled', disabled).appendTo(label);
+        $('<span>').text(' ' + text).appendTo(label);
+        return box;
+    };
+
+    var labelInput = $('<input type="text" class="form-control" maxlength="255">')
+        .attr('placeholder', gettext('sharelabel')).attr('aria-label', gettext('sharelabel')).appendTo(row());
+
+    var passwordRow = row();
+    var passwordBox = toggle(passwordRow, gettext('sharepassword'), passwordOn, !!passwordCfg.enforced);
+    var passwordLine = $('<div class="nextbridge-share-sub input-group">').appendTo(passwordRow);
+    var passwordInput = $('<input type="text" class="form-control" autocomplete="off">')
+        .attr('aria-label', gettext('sharepassword')).val(passwordOn ? nextbridge_share_password() : '').appendTo(passwordLine);
+    $('<span class="input-group-append">').append(
+        $('<button type="button" class="btn btn-secondary">').text(gettext('sharegenerate')).on('click', function() {
+            passwordInput.val(nextbridge_share_password());
+        })
+    ).appendTo(passwordLine);
+
+    var expiryRow = row();
+    var expiryBox = toggle(expiryRow, gettext('shareexpiry'), expiryOn, !!expiryCfg.enforced);
+    var expiryInput = $('<input type="date" class="form-control nextbridge-share-sub">')
+        .attr('aria-label', gettext('shareexpiry')).attr('min', minDate).val(nextbridge_ymd(defaultExpiry)).appendTo(expiryRow);
+    if (maxDate) {
+        expiryInput.attr('max', maxDate);
+    }
+
+    var advanced = $('<details class="nextbridge-share-advanced">').appendTo(dialog);
+    $('<summary>').text(gettext('shareadvanced')).appendTo(advanced);
+    var hideBox = null;
+    if (config.allowViewWithoutDownload !== false) {
+        hideBox = toggle($('<div class="nextbridge-share-row">').appendTo(advanced), gettext('sharehidedownload'), false, false);
+    }
+    var noteRow = $('<div class="nextbridge-share-row">').appendTo(advanced);
+    var noteBox = toggle(noteRow, gettext('sharenote'), false, false);
+    var noteInput = $('<textarea class="form-control nextbridge-share-sub" rows="2">')
+        .attr('aria-label', gettext('sharenote')).appendTo(noteRow);
+
+    var error = $('<p class="nextbridge-share-error" role="alert">').hide().appendTo(dialog);
+
+    var sync = function() {
+        passwordLine.toggle(passwordBox.prop('checked'));
+        if (passwordBox.prop('checked') && !passwordInput.val()) {
+            passwordInput.val(nextbridge_share_password());
+        }
+        expiryInput.toggle(expiryBox.prop('checked'));
+        noteInput.toggle(noteBox.prop('checked'));
+    };
+    dialog.on('change', 'input[type=checkbox]', sync);
+    sync();
+
+    dialog.dialog({
+        title: gettext('shareoptions'),
+        modal: true,
+        width: 480,
+        buttons: [
+            {
+                text: gettext('cancel'),
+                'class': 'btn btn-secondary',
+                click: function() {
+                    $(this).dialog('close');
+                }
+            },
+            {
+                text: gettext(items.length === 1 ? 'sharecreate' : 'sharecreatemany'),
+                'class': 'btn btn-primary',
+                click: function() {
+                    var options = {
+                        label: $.trim(labelInput.val()),
+                        password: passwordBox.prop('checked') ? passwordInput.val() : '',
+                        expireDate: expiryBox.prop('checked') ? expiryInput.val() : '',
+                        note: noteBox.prop('checked') ? $.trim(noteInput.val()) : '',
+                        hideDownload: !!(hideBox && hideBox.prop('checked'))
+                    };
+                    var problem = '';
+                    if (passwordBox.prop('checked') && !options.password) {
+                        problem = gettext('sharepasswordempty');
+                    } else if (expiryBox.prop('checked') && (!options.expireDate || options.expireDate < minDate)) {
+                        problem = gettext('shareexpirepast');
+                    } else if (expiryBox.prop('checked') && maxDate && options.expireDate > maxDate) {
+                        problem = gettext('shareexpiremax');
+                    }
+                    if (problem) {
+                        error.text(problem).show();
+                        return;
+                    }
+                    $(this).dialog('close');
+                    onSubmit(options);
+                }
+            }
+        ],
+        close: function() {
+            $(this).dialog('destroy').remove();
+        }
+    });
+}
+
+/**
+ * Run a function once the message editor is ready (HTML editor initialized, or plain text area).
+ *
+ * @param {Function} callback - The function
+ * @param {number} [tries] - Attempts so far
+ */
+function nextbridge_when_editor_ready(callback, tries) {
+    tries = tries || 0;
+    var html = $('[name="_is_html"]').val() === '1';
+    var ready = html
+        ? !!(window.tinyMCE && tinyMCE.activeEditor && tinyMCE.activeEditor.initialized)
+        : $('#composebody').length > 0;
+    if (ready || tries >= 50) {
+        callback();
+    } else {
+        setTimeout(function() {
+            nextbridge_when_editor_ready(callback, tries + 1);
+        }, 200);
     }
 }
 

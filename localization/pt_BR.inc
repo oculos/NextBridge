@@ -34,6 +34,22 @@ $labels['nocalendars'] = 'Nenhum calendário disponível';
 $labels['calendarerror'] = 'Falha ao carregar o calendário: $error';
 $labels['eventadderror'] = 'Falha ao adicionar evento: $error';
 $labels['sharelinkerror'] = 'Falha ao inserir link de compartilhamento: $error';
+$labels['shareoptions'] = 'Opções de compartilhamento';
+$labels['sharefiles'] = '$n arquivos';
+$labels['sharelabel'] = 'Rótulo';
+$labels['sharepassword'] = 'Proteger com senha';
+$labels['sharegenerate'] = 'Gerar';
+$labels['sharepasswordempty'] = 'Digite uma senha ou desative a proteção por senha.';
+$labels['shareexpiry'] = 'Definir data de expiração';
+$labels['shareexpirepast'] = 'A data de expiração deve estar no futuro.';
+$labels['shareexpiremax'] = 'A data de expiração excede o máximo permitido.';
+$labels['shareadvanced'] = 'Configurações avançadas';
+$labels['sharehidedownload'] = 'Ocultar download';
+$labels['sharenote'] = 'Nota para o destinatário';
+$labels['sharecreate'] = 'Criar link de compartilhamento';
+$labels['sharecreatemany'] = 'Criar links de compartilhamento';
+$labels['sharedisabled'] = 'O compartilhamento por link público não está disponível para sua conta.';
+$labels['sharevaliduntil'] = 'válido até $date';
 
 // Calendar invitation banner
 $labels['itipinvitation'] = 'Convite';

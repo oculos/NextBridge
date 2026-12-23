@@ -19,6 +19,7 @@ NextBridge is a Roundcube plugin that enables seamless Nextcloud integration whe
 - Save email attachments directly to Nextcloud storage
 - Save all attachments from an email to Nextcloud with one click
 - Add calendar invitations (.ics) directly to Nextcloud Calendar
+- With the companion Nextcloud app **NextBridge Files** (`nextbridge_files`): **E-mail file** and **E-mail link** in Nextcloud Files open a new message with the selected files attached, or with public share links (password, expiration date, label, note, hide download, following the server's sharing policy)
 - Invitation banner: messages with a calendar invitation show its title, time (in your time zone), place and organizer above the message, with **Accept**, **Maybe** and **Decline**. Accepting puts the event into the Nextcloud calendar chosen in the banner (your default calendar is preselected) with your answer; every answer is sent to the organizer as an iTIP reply (RFC 5546). Cancellations get an "Update calendar" button, replies to your own invitations show who answered. Once you answered, the banner shows your answer on top, in its color.
 
 ## How It Works
@@ -97,6 +98,7 @@ The plugin automatically detects when the Nextcloud file bridge is available. No
 
 - [mail_roundcube](https://github.com/rotdrop/nextcloud-roundcube) - Nextcloud app that embeds RoundCube
 - [mail_roundcube_bridge](https://github.com/Gecka-Apps/nextcloud-roundcube-bridge) - Nextcloud app providing the bridge API
+- NextBridge Files (`nextbridge_files`) - Nextcloud app adding "E-mail file" and "E-mail link" to Nextcloud Files; hands the files over to NextBridge
 
 ---
 

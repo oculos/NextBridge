@@ -34,6 +34,22 @@ $labels['nocalendars'] = 'Keine Kalender verfügbar';
 $labels['calendarerror'] = 'Kalender konnte nicht geladen werden: $error';
 $labels['eventadderror'] = 'Ereignis konnte nicht hinzugefügt werden: $error';
 $labels['sharelinkerror'] = 'Freigabelink konnte nicht eingefügt werden: $error';
+$labels['shareoptions'] = 'Freigabeoptionen';
+$labels['sharefiles'] = '$n Dateien';
+$labels['sharelabel'] = 'Bezeichnung';
+$labels['sharepassword'] = 'Mit Passwort schützen';
+$labels['sharegenerate'] = 'Erzeugen';
+$labels['sharepasswordempty'] = 'Geben Sie ein Passwort ein oder schalten Sie den Passwortschutz aus.';
+$labels['shareexpiry'] = 'Ablaufdatum setzen';
+$labels['shareexpirepast'] = 'Das Ablaufdatum muss in der Zukunft liegen.';
+$labels['shareexpiremax'] = 'Das Ablaufdatum liegt nach dem erlaubten Höchstdatum.';
+$labels['shareadvanced'] = 'Erweiterte Einstellungen';
+$labels['sharehidedownload'] = 'Download verbergen';
+$labels['sharenote'] = 'Notiz für Empfänger';
+$labels['sharecreate'] = 'Freigabelink erstellen';
+$labels['sharecreatemany'] = 'Freigabelinks erstellen';
+$labels['sharedisabled'] = 'Öffentliche Freigabelinks sind für Ihr Konto nicht verfügbar.';
+$labels['sharevaliduntil'] = 'gültig bis $date';
 
 // Calendar invitation banner
 $labels['itipinvitation'] = 'Einladung';

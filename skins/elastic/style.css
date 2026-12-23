@@ -259,3 +259,39 @@ html.dark-mode .nextbridge-itip.nextbridge-itip-is-tentative {
 html.dark-mode .nextbridge-itip.nextbridge-itip-is-declined {
   border-left-color: #c62828;
 }
+
+/* Share options for links from Nextcloud Files */
+.nextbridge-share-files {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.nextbridge-share-row {
+  margin: .6rem 0;
+}
+
+.nextbridge-share-toggle {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.nextbridge-share-sub {
+  margin-top: .35rem;
+}
+
+.nextbridge-share-advanced {
+  margin-top: .8rem;
+}
+
+.nextbridge-share-advanced summary {
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.nextbridge-share-error {
+  color: #c62828;
+  margin: .5rem 0 0 0;
+}

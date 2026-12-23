@@ -34,6 +34,22 @@ $labels['nocalendars'] = 'No calendars available';
 $labels['calendarerror'] = 'Failed to load calendar: $error';
 $labels['eventadderror'] = 'Failed to add event: $error';
 $labels['sharelinkerror'] = 'Failed to insert share link: $error';
+$labels['shareoptions'] = 'Share options';
+$labels['sharefiles'] = '$n files';
+$labels['sharelabel'] = 'Label';
+$labels['sharepassword'] = 'Protect with password';
+$labels['sharegenerate'] = 'Generate';
+$labels['sharepasswordempty'] = 'Enter a password, or switch the password off.';
+$labels['shareexpiry'] = 'Set expiration date';
+$labels['shareexpirepast'] = 'The expiration date must be in the future.';
+$labels['shareexpiremax'] = 'The expiration date exceeds the maximum allowed.';
+$labels['shareadvanced'] = 'Advanced settings';
+$labels['sharehidedownload'] = 'Hide download';
+$labels['sharenote'] = 'Note to recipient';
+$labels['sharecreate'] = 'Create share link';
+$labels['sharecreatemany'] = 'Create share links';
+$labels['sharedisabled'] = 'Public link sharing is not available for your account.';
+$labels['sharevaliduntil'] = 'valid until $date';
 
 // Calendar invitation banner
 $labels['itipinvitation'] = 'Invitation';

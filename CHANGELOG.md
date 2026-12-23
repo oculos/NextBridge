@@ -4,6 +4,8 @@
 
 ### Added
 
+- Files handed over from Nextcloud Files by the companion app NextBridge Files (`nextbridge_files`, "E-mail file" / "E-mail link"), through `localStorage` (`nextbridge.pending`, at most two minutes old): Roundcube goes straight to a new message, with the file names as subject, and attaches the files (downloaded from WebDAV) or inserts public share links.
+- Share options dialog for those links: password (generated, editable), expiration date, label, note to recipient, hide download. It follows the server's sharing policy (enforced password or expiry, default and maximum expiry) through the bridge app's `/api/share-config`, and creates the links through its `/api/share`, like the bridge's own dialog. Without the bridge app, plain links are created through Nextcloud's sharing API. Links show "valid until …" when they expire.
 - Invitation banner in the message view (inside Nextcloud): title, time in the browser's time zone, place, organizer and recurrence of a calendar invitation, with Accept / Maybe / Decline buttons. Accept and Maybe put the event with the user's PARTSTAT into a Nextcloud calendar; all three send a METHOD:REPLY to the organizer through Roundcube's SMTP (new action `plugin.nextbridge-itip-reply`, helper class `nextbridge_itip`). Cancellations offer "Update calendar"; replies to the user's own invitations show the answer.
 - The calendar picker preselects the calendar used last.
 - The banner remembers what was done with an invitation (the answer sent, "In your Nextcloud calendar") as IMAP keywords on the message (`$NBACCEPTED`, `$NBTENTATIVE`, `$NBDECLINED`, `$NBINCALENDAR`), so it is still shown after a reload, on other devices and after replication.
@@ -13,6 +15,10 @@
 - Option `nextbridge_itip_nextcloud_reply` (default `false`): answers to invitations are saved through Nextcloud's CalDAV server instead of the bridge, so Nextcloud's scheduling sends its own reply to the organizer (Nextcloud's styled mail). Declined invitations are kept in the calendar as declined, as Nextcloud Mail does. An existing event with the same UID is updated in place. When Nextcloud sends nothing (no `SCHEDULE-STATUS` 1.x on the organizer, e.g. the invited address is not one of the user's Nextcloud addresses), NextBridge sends the reply itself through Roundcube's SMTP. The saved event carries `SCHEDULE-FORCE-SEND=REPLY` on the organizer, so Nextcloud also replies when the answer did not change (an updated invitation).
 - Optional note for the organizer in the banner, for all three answers. It goes into the reply's text and as `COMMENT` into its calendar part (Outlook shows it as the attendee's note). Nextcloud's reply cannot carry a note, so with a note NextBridge saves the event with `Schedule-Reply: F` and sends the reply itself.
 - An invitation already answered shows it on top of the banner as a colored label ("You accepted this invitation", "Saved in your Nextcloud calendar"); the banner takes the answer's color, and the buttons are offered as "Change your answer".
+
+### Changed
+
+- The upload of a file to the message being composed is now one helper (`nextbridge_upload_to_compose`), used by "Attach from Nextcloud" too. Inserting HTML into a plain-text message keeps line breaks.
 
 ### Fixed
 
