@@ -84,3 +84,10 @@ $labels['itipsubjectdeclined'] = 'Declined: $title';
 $labels['itipbodyaccepted'] = '$name has accepted the invitation to "$title".';
 $labels['itipbodytentative'] = '$name has tentatively accepted the invitation to "$title".';
 $labels['itipbodydeclined'] = '$name has declined the invitation to "$title".';
+
+$labels['openincloud'] = 'Open in Nextcloud';
+$labels['opening'] = 'Opening in Nextcloud...';
+$labels['openerror'] = 'The attachment could not be opened in Nextcloud.';
+$labels['opensettings'] = 'Open in Nextcloud';
+$labels['openfolder'] = 'Folder for attachments opened in Nextcloud';
+$labels['openonclick'] = 'Open office documents in Nextcloud when clicked';

@@ -26,3 +26,25 @@
 //        invited address is not one of the user's Nextcloud addresses), NextBridge sends
 //        the reply itself.
 $config['nextbridge_itip_nextcloud_reply'] = false;
+
+// "Open in Nextcloud" in the attachment menu: the attachment is saved into the user's
+// Nextcloud files and opened there (by the app that opens that kind of file in Files,
+// e.g. the office editor). Every open saves a new copy: "report.docx", "report (2).docx", ...
+// Shown only when Roundcube runs inside Nextcloud.
+
+// Folder for these copies, relative to the user's Nextcloud files. Users can change it
+// in Settings > Displaying Messages (unless it is listed in 'dont_override').
+$config['nextbridge_open_folder'] = 'Mail attachments';
+
+// Open these attachments in Nextcloud when they are clicked, instead of downloading them.
+// Users can change it in Settings > Displaying Messages (unless listed in 'dont_override').
+// The menu item is there either way, and "Download" always downloads.
+$config['nextbridge_open_on_click'] = false;
+
+// File extensions that get "Open in Nextcloud". Pick the ones your office app opens.
+$config['nextbridge_open_types'] = [
+    'doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf',
+    'xls', 'xlsx', 'xlsm', 'xlt', 'xltx', 'ods', 'ots', 'csv',
+    'ppt', 'pptx', 'pptm', 'pot', 'potx', 'odp', 'otp',
+    'vsdx',
+];

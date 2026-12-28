@@ -118,6 +118,27 @@ class nextbridge_engine
                         'label'      => 'nextbridge.addtocalendar',
                     ), 'attachmentmenu');
 
+                    // "Open in Nextcloud" (office documents): hidden by default, shown by JS
+                    // inside Nextcloud for the file types configured
+                    $plugin->add_button(array(
+                        'id'         => 'nextbridge-openincloud',
+                        'name'       => 'nextbridge-openincloud',
+                        'type'       => 'link',
+                        'wrapper'    => 'li style="display:none"',
+                        'onclick'    => 'nextbridge_open_in_cloud(this); return false;',
+                        'class'      => 'icon active nextbridge-open',
+                        'classact'   => 'icon active nextbridge-open',
+                        'innerclass' => 'icon active nextbridge-open',
+                        'label'      => 'nextbridge.openincloud',
+                    ), 'attachmentmenu');
+
+                    $config = $plugin->rc->config;
+                    $plugin->rc->output->set_env('nextbridge_open', [
+                        'folder' => nextbridge::openFolder($config->get('nextbridge_open_folder', 'Mail attachments')),
+                        'click'  => (bool) $config->get('nextbridge_open_on_click', false),
+                        'types'  => array_values(array_map('strtolower', (array) $config->get('nextbridge_open_types', nextbridge::OPEN_TYPES))),
+                    ]);
+
                     // Answers to invitations: let Nextcloud's calendar server send them (its own reply mail)
                     $plugin->rc->output->set_env(
                         'nextbridge_nextcloud_reply',
@@ -159,6 +180,9 @@ class nextbridge_engine
                 'calendarerror',
                 'eventadderror',
                 'sharelinkerror',
+                'openincloud',
+                'opening',
+                'openerror',
                 'shareoptions',
                 'sharefiles',
                 'sharelabel',

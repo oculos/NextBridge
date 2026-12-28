@@ -84,3 +84,10 @@ $labels['itipsubjectdeclined'] = 'Refusé : $title';
 $labels['itipbodyaccepted'] = '$name a accepté l\'invitation à « $title ».';
 $labels['itipbodytentative'] = '$name a accepté provisoirement l\'invitation à « $title ».';
 $labels['itipbodydeclined'] = '$name a refusé l\'invitation à « $title ».';
+
+$labels['openincloud'] = 'Ouvrir dans Nextcloud';
+$labels['opening'] = 'Ouverture dans Nextcloud...';
+$labels['openerror'] = 'La pièce jointe n\'a pas pu être ouverte dans Nextcloud.';
+$labels['opensettings'] = 'Ouvrir dans Nextcloud';
+$labels['openfolder'] = 'Dossier des pièces jointes ouvertes dans Nextcloud';
+$labels['openonclick'] = 'Ouvrir les documents bureautiques dans Nextcloud d\'un clic';

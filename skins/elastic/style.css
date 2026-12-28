@@ -26,6 +26,11 @@ button.nextbridge-attach.nextbridge-sharelink::before {
   content: "\f1e0";
 }
 
+/* "Open in Nextcloud" menu item */
+.menu a.nextbridge-open::before {
+  content: "\f35d";
+}
+
 /* Calendar icon for "Add to calendar" menu item */
 .menu a.nextbridge-calendar::before {
   content: "\f073";

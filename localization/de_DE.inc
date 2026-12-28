@@ -84,3 +84,10 @@ $labels['itipsubjectdeclined'] = 'Abgesagt: $title';
 $labels['itipbodyaccepted'] = '$name hat die Einladung zu „$title“ angenommen.';
 $labels['itipbodytentative'] = '$name hat die Einladung zu „$title“ vorläufig angenommen.';
 $labels['itipbodydeclined'] = '$name hat die Einladung zu „$title“ abgelehnt.';
+
+$labels['openincloud'] = 'In Nextcloud öffnen';
+$labels['opening'] = 'Wird in Nextcloud geöffnet...';
+$labels['openerror'] = 'Der Anhang konnte nicht in Nextcloud geöffnet werden.';
+$labels['opensettings'] = 'In Nextcloud öffnen';
+$labels['openfolder'] = 'Ordner für in Nextcloud geöffnete Anhänge';
+$labels['openonclick'] = 'Office-Dokumente beim Anklicken in Nextcloud öffnen';

@@ -38,6 +38,18 @@ class nextbridge extends rcube_plugin
     public $rc;
 
     /**
+     * Default file extensions for "Open in Nextcloud" (option nextbridge_open_types).
+     *
+     * @var string[]
+     */
+    public const OPEN_TYPES = [
+        'doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'ott', 'rtf',
+        'xls', 'xlsx', 'xlsm', 'xlt', 'xltx', 'ods', 'ots', 'csv',
+        'ppt', 'pptx', 'pptm', 'pot', 'potx', 'odp', 'otp',
+        'vsdx',
+    ];
+
+    /**
      * NextBridge engine instance.
      *
      * @var nextbridge_engine
@@ -57,6 +69,103 @@ class nextbridge extends rcube_plugin
         $this->register_action('plugin.nextbridge-itip-reply', [$this, 'itipReply']);
         $this->register_action('plugin.nextbridge-itip-mark', [$this, 'itipMark']);
         $this->add_hook('message_load', [$this, 'messageLoad']);
+        $this->add_hook('preferences_list', [$this, 'preferencesList']);
+        $this->add_hook('preferences_save', [$this, 'preferencesSave']);
+    }
+
+    /**
+     * Preferences hook: the "Open in Nextcloud" options, in Displaying Messages.
+     *
+     * @param array $args Hook arguments.
+     *
+     * @return array The hook arguments.
+     */
+    public function preferencesList(array $args): array
+    {
+        if ($args['section'] !== 'mailview') {
+            return $args;
+        }
+
+        $this->add_texts('localization/');
+        $config = $this->rc->config;
+        $dontOverride = (array) $config->get('dont_override', []);
+        $options = [];
+
+        if (!in_array('nextbridge_open_folder', $dontOverride, true)) {
+            $id = 'rcmfd_nextbridge_open_folder';
+            $input = new html_inputfield(['name' => '_nextbridge_open_folder', 'id' => $id, 'size' => 40]);
+            $options['nextbridge_open_folder'] = [
+                'title'   => html::label($id, rcube::Q($this->gettext('openfolder'))),
+                'content' => $input->show(self::openFolder($config->get('nextbridge_open_folder', 'Mail attachments'))),
+            ];
+        }
+
+        if (!in_array('nextbridge_open_on_click', $dontOverride, true)) {
+            $id = 'rcmfd_nextbridge_open_on_click';
+            $checkbox = new html_checkbox(['name' => '_nextbridge_open_on_click', 'id' => $id, 'value' => 1]);
+            $options['nextbridge_open_on_click'] = [
+                'title'   => html::label($id, rcube::Q($this->gettext('openonclick'))),
+                'content' => $checkbox->show($config->get('nextbridge_open_on_click') ? 1 : 0),
+            ];
+        }
+
+        if ($options) {
+            $args['blocks']['nextbridge'] = [
+                'name'    => rcube::Q($this->gettext('opensettings')),
+                'options' => $options,
+            ];
+        }
+
+        return $args;
+    }
+
+    /**
+     * Preferences hook: save the "Open in Nextcloud" options.
+     *
+     * @param array $args Hook arguments.
+     *
+     * @return array The hook arguments.
+     */
+    public function preferencesSave(array $args): array
+    {
+        if ($args['section'] !== 'mailview') {
+            return $args;
+        }
+
+        $dontOverride = (array) $this->rc->config->get('dont_override', []);
+
+        if (!in_array('nextbridge_open_folder', $dontOverride, true)) {
+            $args['prefs']['nextbridge_open_folder'] = self::openFolder(
+                rcube_utils::get_input_string('_nextbridge_open_folder', rcube_utils::INPUT_POST)
+            );
+        }
+
+        if (!in_array('nextbridge_open_on_click', $dontOverride, true)) {
+            $args['prefs']['nextbridge_open_on_click'] = !empty($_POST['_nextbridge_open_on_click']);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Clean up the folder for attachments opened in Nextcloud: a relative path, without
+     * empty, "." or ".." parts.
+     *
+     * @param mixed $folder The folder as configured or entered.
+     *
+     * @return string The folder, e.g. "Mail attachments" or "Documents/Mail"; '' is the top folder.
+     */
+    public static function openFolder($folder): string
+    {
+        $parts = [];
+        foreach (explode('/', str_replace('\\', '/', (string) $folder)) as $part) {
+            $part = trim(preg_replace('/[\x00-\x1f\x7f]/', '', $part));
+            if ($part !== '' && $part !== '.' && $part !== '..') {
+                $parts[] = $part;
+            }
+        }
+
+        return implode('/', $parts);
     }
 
     /**

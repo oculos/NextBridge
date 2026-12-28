@@ -64,8 +64,29 @@ window.rcmail && rcmail.addEventListener('init', function () {
                 var isCalendarFile = nextbridge_is_calendar_file(mimeType, filename);
                 calendarBtn.closest('li').toggle(isCalendarFile);
             }
+
+            // Show/hide "Open in Nextcloud" (office documents, inside Nextcloud only)
+            var openBtn = $('#nextbridge-openincloud');
+            if (openBtn.length) {
+                openBtn.closest('li').toggle(nextbridge_open_supported(filename));
+            }
         }
     });
+
+    // Option: a click on an office document opens it in Nextcloud ("Download" still downloads)
+    if (rcmail.env.nextbridge_open && rcmail.env.nextbridge_open.click && rcmail.env.action != 'compose') {
+        rcmail.addEventListener('beforeload-attachment', function(id) {
+            if (typeof id !== 'string' && typeof id !== 'number') {
+                return;
+            }
+            var filename = nextbridge_get_filename_from_dom(id);
+            if (!nextbridge_open_supported(filename)) {
+                return;
+            }
+            nextbridge_open_attachment(id, filename);
+            return false;
+        });
+    }
 
     if (rcmail.task == 'mail') {
         // "E-mail file" / "E-mail link" chosen in Nextcloud Files (app nextbridge_files)
@@ -893,6 +914,253 @@ function nextbridge_get_filename_from_dom(attId) {
         filename = $.trim(attach.text());
     }
     return filename || '';
+}
+
+/**
+ * Whether an attachment gets "Open in Nextcloud": inside Nextcloud, and of a file type
+ * configured in nextbridge_open_types.
+ *
+ * @param {string} filename - The attachment's filename
+ * @returns {boolean}
+ */
+function nextbridge_open_supported(filename) {
+    var cfg = rcmail.env.nextbridge_open;
+    if (!cfg || !filename || !nextbridge_nextcloud_window()) {
+        return false;
+    }
+    var dot = filename.lastIndexOf('.');
+    return dot > 0 && $.inArray(filename.substring(dot + 1).toLowerCase(), cfg.types || []) >= 0;
+}
+
+/**
+ * Menu item "Open in Nextcloud" of the attachment menu.
+ */
+function nextbridge_open_in_cloud() {
+    var id = nextbridge_current_attachment_id;
+    var filename = id ? nextbridge_get_filename_from_dom(id) : '';
+    if (!id || !filename) {
+        rcmail.display_message(rcmail.gettext('nextbridge.attachmenterror'), 'error');
+        return;
+    }
+    nextbridge_open_attachment(id, filename);
+}
+
+/**
+ * Save an attachment into the user's Nextcloud files and open it there.
+ *
+ * The copy goes into the configured folder (created when missing), under a new name when
+ * the name is taken ("report (2).docx"), and opens through Nextcloud Files (/f/<id>),
+ * i.e. in the app that opens that kind of file, such as the office editor. Must be called
+ * from a click: the new tab is opened at once, since a browser blocks one opened later.
+ *
+ * @param {string} attachmentId - The attachment's MIME part ID
+ * @param {string} filename - The attachment's filename
+ */
+function nextbridge_open_attachment(attachmentId, filename) {
+    var dav = nextbridge_files_dav();
+    if (!dav) {
+        rcmail.display_message(rcmail.gettext('nextbridge.bridgeunavailable'), 'error');
+        return;
+    }
+
+    var tab = window.open('', '_blank');
+    if (tab) {
+        try {
+            tab.document.title = filename;
+            tab.document.body.style.font = '15px sans-serif';
+            tab.document.body.textContent = rcmail.gettext('nextbridge.opening');
+        } catch (e) {
+            // Only the text in the empty tab
+        }
+    }
+
+    var lock = rcmail.set_busy(true, 'nextbridge.opening');
+    var folder = String((rcmail.env.nextbridge_open || {}).folder || '').split('/').filter(function(part) {
+        return part !== '' && part !== '.' && part !== '..';
+    });
+
+    nextbridge_fetch_attachment(attachmentId)
+        .then(function(blob) {
+            return nextbridge_files_put_new(dav, folder, nextbridge_safe_filename(filename), blob);
+        })
+        .then(function(fileId) {
+            rcmail.set_busy(false, null, lock);
+            var url = window.location.origin + dav.root + '/index.php/f/' + fileId;
+            if (tab && !tab.closed) {
+                tab.location.href = url;
+            } else {
+                // No tab (blocked): open it in Nextcloud's own window
+                nextbridge_nextcloud_window().parent.location.href = url;
+            }
+        })
+        .catch(function(error) {
+            rcmail.set_busy(false, null, lock);
+            if (tab) {
+                tab.close();
+            }
+            if (window.console) {
+                console.error('NextBridge: open in Nextcloud failed', error);
+            }
+            rcmail.display_message(rcmail.gettext('nextbridge.openerror'), 'error');
+        });
+}
+
+/**
+ * The user's WebDAV files URL in Nextcloud, from Nextcloud's window.
+ *
+ * @returns {{root: string, files: string}|null} Nextcloud's web root and
+ *     <root>/remote.php/dav/files/<user>, or null outside Nextcloud.
+ */
+function nextbridge_files_dav() {
+    var win = nextbridge_nextcloud_window();
+    if (!win) {
+        return null;
+    }
+    try {
+        var nc = win.parent;
+        var user = null;
+        if (nc.OC && typeof nc.OC.getCurrentUser === 'function') {
+            user = (nc.OC.getCurrentUser() || {}).uid;
+        }
+        user = user || nc.document.head.getAttribute('data-user');
+        var root = (nc.OC && typeof nc.OC.webroot === 'string') ? nc.OC.webroot
+            : (typeof nc._oc_webroot === 'string' ? nc._oc_webroot : '');
+        if (!user) {
+            return null;
+        }
+        return { root: root, files: root + '/remote.php/dav/files/' + encodeURIComponent(user) };
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * A filename that is safe as one WebDAV path segment.
+ *
+ * @param {string} filename
+ * @returns {string}
+ */
+function nextbridge_safe_filename(filename) {
+    var name = $.trim(String(filename).replace(/[\/\\\x00-\x1f\x7f]/g, '_'));
+    return (name === '' || name === '.' || name === '..') ? 'attachment' : name;
+}
+
+/**
+ * Fetch an attachment of the shown message from Roundcube.
+ *
+ * @param {string} attachmentId - The attachment's MIME part ID
+ * @returns {Promise<Blob>}
+ */
+function nextbridge_fetch_attachment(attachmentId) {
+    var url = rcmail.url('get', {
+        _uid: rcmail.env.uid,
+        _mbox: rcmail.env.mailbox,
+        _part: attachmentId,
+        _download: 1,
+        _token: rcmail.env.request_token
+    });
+
+    return fetch(url, { credentials: 'include', headers: { 'X-Roundcube-Request': rcmail.env.request_token } })
+        .then(function(response) {
+            if (!response.ok) {
+                throw new Error('Attachment download: HTTP ' + response.status);
+            }
+            return response.blob();
+        });
+}
+
+/**
+ * Upload a file into a folder of the user's Nextcloud files as a new file, never replacing
+ * one: when the name is taken, "name (2).ext", "name (3).ext", ... The folder is created
+ * when missing.
+ *
+ * @param {{root: string, files: string}} dav - From nextbridge_files_dav()
+ * @param {string[]} folder - The folder, as path segments ([] for the top folder)
+ * @param {string} filename - The filename wanted
+ * @param {Blob} blob - The content
+ * @returns {Promise<number>} The new file's ID
+ */
+function nextbridge_files_put_new(dav, folder, filename, blob) {
+    var folderUrl = dav.files + folder.map(function(part) { return '/' + encodeURIComponent(part); }).join('');
+    var dot = filename.lastIndexOf('.');
+    var base = dot > 0 ? filename.substring(0, dot) : filename;
+    var ext = dot > 0 ? filename.substring(dot) : '';
+
+    function attempt(counter, folderMade) {
+        var name = counter < 2 ? filename : base + ' (' + counter + ')' + ext;
+        var url = folderUrl + '/' + encodeURIComponent(name);
+        var headers = { 'Content-Type': blob.type || 'application/octet-stream', 'If-None-Match': '*' };
+
+        return nextbridge_dav('PUT', url, headers, blob).then(function(response) {
+            if (response.status === 201 || response.status === 204) {
+                return nextbridge_files_id(response, url);
+            }
+            if (response.status === 412 && counter < 100) {
+                // Name taken
+                return attempt(counter < 2 ? 2 : counter + 1, folderMade);
+            }
+            if ((response.status === 404 || response.status === 409) && !folderMade && folder.length) {
+                // Folder missing
+                return nextbridge_files_mkdirs(dav, folder).then(function() {
+                    return attempt(counter, true);
+                });
+            }
+            throw new Error('Upload: HTTP ' + response.status);
+        });
+    }
+
+    return attempt(1, false);
+}
+
+/**
+ * Create a folder (and its parents) in the user's Nextcloud files; existing ones are fine.
+ *
+ * @param {{root: string, files: string}} dav - From nextbridge_files_dav()
+ * @param {string[]} folder - The folder, as path segments
+ * @returns {Promise<void>}
+ */
+function nextbridge_files_mkdirs(dav, folder) {
+    var url = dav.files;
+    return folder.reduce(function(chain, part) {
+        return chain.then(function() {
+            url += '/' + encodeURIComponent(part);
+            return nextbridge_dav('MKCOL', url, {}).then(function(response) {
+                // 405: exists already
+                if (response.status !== 201 && response.status !== 405) {
+                    throw new Error('Create folder: HTTP ' + response.status);
+                }
+            });
+        });
+    }, Promise.resolve());
+}
+
+/**
+ * The ID of a file just uploaded: from the OC-FileId header of the upload's response
+ * ("00000123" + instance ID), or else asked by PROPFIND.
+ *
+ * @param {Response} response - The upload's response
+ * @param {string} url - The file's WebDAV URL
+ * @returns {Promise<number>}
+ */
+function nextbridge_files_id(response, url) {
+    var id = parseInt(response.headers.get('OC-FileId') || '', 10);
+    if (id > 0) {
+        return Promise.resolve(id);
+    }
+
+    var body = '<?xml version="1.0" encoding="utf-8"?>' +
+        '<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid/></d:prop></d:propfind>';
+    return nextbridge_dav('PROPFIND', url, { 'Depth': '0', 'Content-Type': 'application/xml; charset=utf-8' }, body)
+        .then(function(r) {
+            return r.text();
+        })
+        .then(function(xml) {
+            var match = /fileid>\s*(\d+)\s*</.exec(xml);
+            if (!match) {
+                throw new Error('No file ID');
+            }
+            return parseInt(match[1], 10);
+        });
 }
 
 /**

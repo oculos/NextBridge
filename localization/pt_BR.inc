@@ -84,3 +84,10 @@ $labels['itipsubjectdeclined'] = 'Recusado: $title';
 $labels['itipbodyaccepted'] = '$name aceitou o convite para "$title".';
 $labels['itipbodytentative'] = '$name aceitou provisoriamente o convite para "$title".';
 $labels['itipbodydeclined'] = '$name recusou o convite para "$title".';
+
+$labels['openincloud'] = 'Abrir no Nextcloud';
+$labels['opening'] = 'Abrindo no Nextcloud...';
+$labels['openerror'] = 'Não foi possível abrir o anexo no Nextcloud.';
+$labels['opensettings'] = 'Abrir no Nextcloud';
+$labels['openfolder'] = 'Pasta para anexos abertos no Nextcloud';
+$labels['openonclick'] = 'Abrir documentos de escritório no Nextcloud ao clicar';
